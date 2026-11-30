@@ -1,0 +1,309 @@
+﻿<!DOCTYPE html>
+<html lang="en">
+
+<head>
+	<title>iOS WebView</title>
+	<meta name='viewport' content='width=device-width initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+	<meta charset="utf-8" />
+	<script type="text/javascript" src="BannerData.json"></script>
+	<link rel="stylesheet" type="text/css" href="onetrust.css" />
+	<script type='text/javascript' src='knockout-3.5.1.js'></script>
+
+
+
+	<script type="text/javascript">
+
+		var viewModel;
+
+        function onLoad() {
+            try {
+                if (window.navigator.userAgent.toLowerCase().indexOf("iphone") != -1) {
+                    if (window && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.unityControl) {
+                        window.Unity =
+                        {
+                            call: function (msg) {
+                                window.webkit.messageHandlers.unityControl.postMessage(msg);
+                            }
+                        }
+                    }
+                }
+				if (window.Unity === undefined)
+				{
+					window.Unity =
+							{
+								call: function (msg) {
+									window.location = 'uniwebview://' + msg;
+								}
+							}
+				}
+			}
+            catch (err) {
+                document.getElementById("errorMsg").innerHTML += err.message;
+            }
+            finally {
+                Unity.call('OTSDK://banner|readyfordata');
+            }
+
+            window.onbeforeunload = function (e) {
+                Unity.call(window.location);
+                e.preventDefault();
+            };
+
+        }
+
+		function BannerViewModel() {
+
+			try {
+
+				this.data = jsonDataFromFile;
+
+				for (var key in this.data) {
+					if (key.toLowerCase().includes("color")) {
+						this.data[key] = ko.observable(this.data[key]);
+					}
+				}
+
+				let descriptionText = this.data.descriptionText;
+				let additionalDescriptionText = this.data.additionalDescriptionText;
+
+				this.data.titleText = ko.observable(this.data.titleText);
+				this.data.descriptionText = ko.observable(this.data.descriptionText);
+				this.data.additionalDescriptionText = ko.observable(this.data.additionalDescriptionText);
+				this.data.policyLinkText = ko.observable(this.data.policyLinkText);
+				this.data.dpdTitle = ko.observable(this.data.dpdTitle);
+				this.data.dpdDescription = ko.observable(this.data.dpdDescription);
+				this.data.closeButtonText = ko.observable(this.data.closeButtonText);
+
+				// close button
+				this.closeButtonShowAsIcon = ko.observable(this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == false && this.data.closeButtonShowText == false);
+				this.closeButtonShowAsTextButton = ko.observable(this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == false && this.data.closeButtonShowText == true);
+				this.closeButtonShowAsLink = ko.observable(this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == true && this.data.closeButtonShowText == true);
+                document.documentElement.style.setProperty('--closeButtonIconColor', this.data.closeButtonTextColorCalculated());
+
+				// settings button
+				this.preferencesButtonShowAsLink = ko.observable(this.data.showPreferencesButtonShow == true && this.data.showPreferencesButtonShowAsLink == true);
+				this.preferencesButtonShowAsButton = ko.observable(this.data.showPreferencesButtonShow == true && this.data.showPreferencesButtonShowAsLink == false);
+
+				// additional descr placement
+				this.showAdditionalDescAfterTitle = ko.observable(this.data.additionalDescriptionShow == true && this.data.additionalDescriptionPlacement == "AfterTitle");
+				this.showAdditionalDescAfterDescription = ko.observable(this.data.additionalDescriptionShow == true && this.data.additionalDescriptionPlacement == "AfterDescription");
+				this.showAdditionalDescAfterDPD = ko.observable(this.data.additionalDescriptionShow == true && this.data.additionalDescriptionPlacement == "AfterDPD");
+
+                // custom aria labels
+                this.policyLinkAriaLabel = ko.observable(this.data.policyLinkText + ", " + this.data.pcPrivacyLinkActionAriaLabel);
+				
+				// we need to make sure this start with http if it does not already
+				if (this.data.policyLinkURL != null && !this.data.policyLinkURL.toLowerCase().startsWith("http")) {
+					this.data.policyLinkURL = "https://" + this.data.policyLinkURL;
+				}
+
+				this.data.policyLinkURL = ko.observable(this.data.policyLinkURL);
+				
+				// NOTE: @Jon
+				// Lame workaround because UniWebView and OneTrust
+				var phl = document.getElementById("BannerPolicyHyperlink");
+				phl.href = this.data.policyLinkURL();
+
+				// remove any link targets
+				this.data.descriptionText(descriptionText.replace(/target="_blank"/g, ""));
+				this.data.additionalDescriptionText(additionalDescriptionText.replace(/target="_blank"/g, ""));
+
+           
+
+				// tell the controller we loaded data and request a banner height;
+				var layoutHeight = this.data.layoutHeight;
+                var msgToHost = 'HTTPS://OTSDK/banner|didLoadData|' + layoutHeight;
+				//window.location = msgToHost;
+				Unity.call(msgToHost);
+
+
+			} catch (err) {
+				document.getElementById("errorMsg").innerHTML += err.message;
+     		}
+
+
+			self.policyLinkOnClick = function () {
+				//window.location = this.data.policyLinkURL();
+			}
+
+		}
+
+		function doDataBinding() {
+			ko.options.deferUpdates = true;
+			viewModel = new BannerViewModel();
+			ko.applyBindings(viewModel);
+		};
+
+		function groupsChanged(data) { }
+
+		function bannerColorsChanged(data) {
+			for (var key in data) {
+				viewModel.data[key](data[key]);
+			}
+            document.documentElement.style.setProperty('--closeButtonIconColor', viewModel.data.closeButtonTextColorCalculated());
+		}
+
+        function vendorColorsChanged(data) { }
+		function pcColorsChanged(data) { }
+        function sdkListConsentsChanged(data) { }
+
+		function refreshBrowser() {
+			try {
+				location.reload();
+			}
+			catch (err) {
+				document.getElementById("errorMsg").innerHTML = err.message;
+			}
+		}
+
+		function refreshFields(data) {
+			try {
+				viewModel.data.titleText(data.titleText);
+				viewModel.data.descriptionText(data.descriptionText);
+				viewModel.data.additionalDescriptionText(data.additionalDescriptionText);
+				viewModel.data.policyLinkText(data.policyLinkText);
+				viewModel.data.dpdTitle(data.dpdTitle);
+				viewModel.data.dpdDescription(data.dpdDescription);
+				viewModel.data.closeButtonText(data.closeButtonText);
+
+				viewModel.closeButtonShowAsIcon(data.closeButtonShow == true && data.closeButtonShowAsLink == false && data.closeButtonShowText == false);
+				viewModel.closeButtonShowAsTextButton(data.closeButtonShow == true && data.closeButtonShowAsLink == false && data.closeButtonShowText == true);
+				viewModel.closeButtonShowAsLink(data.closeButtonShow == true && data.closeButtonShowAsLink == true && data.closeButtonShowText == true);
+
+				viewModel.preferencesButtonShowAsLink(data.showPreferencesButtonShow == true && data.showPreferencesButtonShowAsLink == true);
+				viewModel.preferencesButtonShowAsButton(data.showPreferencesButtonShow == true && data.showPreferencesButtonShowAsLink == false);
+
+				viewModel.showAdditionalDescAfterTitle(data.additionalDescriptionShow == true && data.additionalDescriptionPlacement == "AfterTitle");
+				viewModel.showAdditionalDescAfterDescription(data.additionalDescriptionShow == true && data.additionalDescriptionPlacement == "AfterDescription");
+				viewModel.showAdditionalDescAfterDPD(data.additionalDescriptionShow == true && data.additionalDescriptionPlacement == "AfterDPD");
+
+				viewModel.policyLinkAriaLabel(data.policyLinkText + ", " + data.pcPrivacyLinkActionAriaLabel);
+
+				if (data.policyLinkURL != null) {
+					let policyUrl = data.policyLinkURL;
+
+					if (!policyUrl.toLowerCase().startsWith("http")) {
+                        policyUrl = "https://" + policyUrl;
+					}
+
+					viewModel.data.policyLinkURL(policyUrl);
+
+					// NOTE: @Jon
+					// Lame workaround because UniWebView and OneTrust
+					var phl = document.getElementById("BannerPolicyHyperlink");
+					phl.href = this.data.policyLinkURL();
+				}
+			}
+			catch (err) {
+				document.getElementById("errorMsg").innerHTML = err.message;
+			}
+		}
+	</script>
+
+</head>
+
+<body onload="onLoad()" data-bind="style:{'background-color':data.backgroundColorCalculated}">
+
+	<div class="wrapper">
+
+		<div style="color:red;" id="errorMsg"></div>
+
+		<div class="header">
+
+			<!--Close Button Show As ICON-->
+			<div id="CloseButtonIcon" name="CloseButtonIcon" role="button" class="closeButton" data-bind="visible:closeButtonShowAsIcon, style:{'background-color':data.backgroundColorCalculated, 'border-radius':data.closeButtonBorderRadius}, attr:{'aria-label': data.bannerCloseButtonText}" onclick="Unity.call('HTTPS://OTSDK/banner|close');">
+				<div role="button" class="closeIcon"></div>
+			</div>
+
+			<!--Close Button Show As TEXT BUTTON-->
+			<div id="CloseButtonText" name="CloseButtonText" role="button" style="position: fixed; top: 0; right: 0; margin-right: 10px; margin-top: 20px; " data-bind="visible:closeButtonShowAsTextButton">
+				<div data-bind="text:data.closeButtonText, style:{'background-color':data.closeButtonColorCalculated, color:data.closeButtonTextColorCalculated, fontSize:data.closeButtonFontSize, 'border-radius':data.closeButtonBorderRadius}, attr:{'aria-label': data.bannerCloseButtonText}" style="vertical-align: middle; white-space: nowrap; padding: 10px; font-weight: bold" onclick="Unity.call('HTTPS://OTSDK/banner|close');">X</div>
+			</div>
+
+			<!--Close Button Show As LINK-->
+			<div id="CloseButtonLink" name="CloseButtonLink" style="position: fixed; top: 0; right: 0; margin-right: 10px; margin-top: 20px;" data-bind="visible:closeButtonShowAsLink">
+				<div data-bind="text:data.closeButtonText, style:{color:data.closeButtonTextColorCalculated, fontSize:data.closeButtonFontSize}, attr:{'aria-label': data.bannerCloseButtonText}" style="vertical-align: middle; white-space: nowrap; padding: 10px; background-color: transparent; text-decoration: underline; font-weight: bold" onclick="Unity.call('HTTPS://OTSDK/banner|close');">X</div>
+			</div>
+
+		</div>
+
+
+
+		<div class="content">
+
+
+			<!-- Logo Image -->
+			<!-- <div id="LogoImage" name="LogoImage" class="logo" data-bind="visible:data.logoShow, style:{'margin-top':data.closeButtonShow ? '3em' : '1em'}" style="margin-bottom:1em;">
+				<img style="width:33%" src="bannerBrandingLogo.png" data-bind="attr:{alt: data.bannerLogoArialLabel}" />
+			</div> -->
+
+			<!-- Title Text -->
+			<div id="BannerTitleText" name="BannerTitleText" role="heading" aria-level="1" class="BannerTitle" data-bind="visible:data.titleShow, html:data.titleText, style:{color:data.titleTextColorCalculated, fontSize:data.titleFontSize, 'text-align':data.titleTextAlign, 'margin-top':data.logoShow ? '1em' : '2em'}">titleText</div>
+
+			<!-- Additional Description Text - AFTER TITLE -->
+			<div id="BannerAfterTitleDescriptionText" name="BannerAfterTitleDescriptionText" style="margin-bottom: 0.5em; white-space: pre-line;" data-bind="visible:showAdditionalDescAfterTitle, html:data.additionalDescriptionText, style:{color:data.additionalDescriptionTextColorCalculated, fontSize:data.additionalDescriptionFontSize, 'text-align':data.additionalDescriptionTextAlign}"></div>
+
+			<!-- Description Text -->
+			<div id="BannerDescriptionText" name="BannerDescriptionText" style="margin-bottom: 0.5em; white-space: pre-line;" data-bind="visible:data.descriptionShow, html:data.descriptionText, style:{color:data.descriptionTextColorCalculated, fontSize:data.descriptionFontSize, 'text-align':data.descriptionTextAlign}"></div>
+
+			<!-- POLICY LINK -->
+			<a id="BannerPolicyHyperlink"><div id="BannerPolicyLink" name="BannerPolicyLink" style="margin-bottom: 0.5em; margin-top: 0.5em; text-decoration: underline; " data-bind="visible:data.policyLinkShow, html:data.policyLinkText, style:{color:data.policyLinkTextColorCalculated, fontSize:data.policyLinkFontSize, 'text-align':data.policyLinkTextAlign}, attr:{'aria-label':policyLinkAriaLabel}"></div></a>
+
+			<!-- Additional Description Text - AFTER DESCRIPTION -->
+			<div id="BannerAdditionalDescriptionText" name="BannerAdditionalDescriptionText" style="margin-bottom: 0.5em; white-space: pre-line;" data-bind="visible:showAdditionalDescAfterDescription, html:data.additionalDescriptionText, style:{color:data.additionalDescriptionTextColorCalculated, fontSize:data.additionalDescriptionFontSize, 'text-align':data.additionalDescriptionTextAlign}"></div>
+
+			<!-- DPD Title Text -->
+			<div id="BannerDPDTitleText" name="BannerDPDTitleText" role="heading" aria-level="1" class="BannerTitle" data-bind="visible:data.dpdShow, html:data.dpdTitle, style:{color:data.titleTextColorCalculated, fontSize:data.titleFontSize, 'text-align':data.titleTextAlign}"></div>
+
+			<!-- DPD Description Text -->
+			<div id="BannerDPDDescriptionText" name="BannerDPDDescriptionText" style="margin-bottom: 0.5em; white-space: pre-line;" data-bind="visible:data.dpdShow, html:data.dpdDescription, style:{color:data.descriptionTextColorCalculated, fontSize:data.descriptionFontSize, 'text-align':data.descriptionTextAlign}"><br /></div>
+
+			<!-- Additional Description Text - AFTER DPD -->
+			<div id="BannerDPDAdditionalDescriptionText" name="BannerDPDAdditionalDescriptionText" style="margin-bottom: 0.5em; white-space: pre-line;" data-bind="visible:showAdditionalDescAfterDPD, html:data.additionalDescriptionText, style:{color:data.additionalDescriptionTextColorCalculated, fontSize:data.additionalDescriptionFontSize, 'text-align':data.additionalDescriptionTextAlign}"></div>
+
+
+		</div>
+
+
+		<!-- Button Container class="StickyBottom"-->
+		<div class="footer">
+
+			<center>
+
+				<!--vendor list link-->
+				<p id="BannerVendorListLink" name="BannerVendorListLink" type='button' class="linkButton" onclick="window.location='vendors.html?from=banner';" data-bind="visible:data.vendorListShow, html:data.vendorListText, style:{color:data.vendorListTextColorCalculated, fontSize:data.descriptionFontSize, 'text-align':data.descriptionTextAlign}"></p>
+
+				<!--Accept All Link-->
+				<input id="BannerAcceptAllLink" name="BannerAcceptAllLink" type='button' value='accept all command' onclick="Unity.call('HTTPS://OTSDK/banner|accept');"
+					   class="cmdButton" data-bind="visible:data.acceptAllButtonShow, attr:{value:data.acceptAllButtonText}, style:{color:data.acceptAllButtonTextColorCalculated, backgroundColor:data.acceptAllButtonColorCalculated, 'border-radius':data.acceptAllButtonBorderRadius, fontSize:data.acceptAllButtonFontSize}" />
+
+				<!--Reject All Link-->
+				<input id="BannerRejectAllLink" name="BannerRejectAllLink" type='button' value='reject all command' onclick="Unity.call('HTTPS://OTSDK/banner|reject');"
+					   class="cmdButton" data-bind="visible:data.rejectAllButtonShow, attr:{value:data.rejectAllButtonText}, style:{color:data.rejectAllButtonTextColorCalculated, backgroundColor:data.rejectAllButtonColorCalculated, 'border-radius':data.rejectAllButtonBorderRadius, fontSize:data.rejectAllButtonFontSize}" />
+
+				<!--The Manage Preferences Button SHOW AS LINK-->
+				<input id="BannerManagePreferencesLink" name="BannerManagePreferencesLink" type='button' value='manage settings command' onclick="window.location='preference-center.html?from=banner';"
+					   class="cmdButton" style="text-decoration:underline; background-color:transparent"
+					   data-bind="visible:preferencesButtonShowAsLink, attr:{value:data.showPreferencesButtonText}, style:{color:data.showPreferencesButtonTextColorCalculated, fontSize:data.showPreferencesButtonFontSize}" />
+
+				<!--The Manage Preferences Button SHOW AS BUTTON-->
+				<input id="BannerManagePreferencesButton" name="BannerManagePreferencesButton" type='button' value='manage settings command' onclick="window.location='preference-center.html?from=banner';"
+					   class="manageSettingsButton"
+					   data-bind="visible:preferencesButtonShowAsButton, attr:{value:data.showPreferencesButtonText}, style:{color:data.showPreferencesButtonTextColorCalculated, 'border-color':data.showPreferencesButtonTextColorCalculated, backgroundColor:data.showPreferencesButtonColorCalculated, 'border-radius':data.showPreferencesButtonBorderRadius, fontSize:data.showPreferencesButtonFontSize}" />
+
+				<br />
+				<br />
+
+			</center>
+
+		</div>
+
+
+	</div>
+
+
+
+
+</body>
+
+</html>

@@ -1,0 +1,37 @@
+{
+  "client": [
+    {
+      "services": {
+        "appinvite_service": {
+          "status": 1
+        }, 
+        "analytics_service": {
+          "status": 0
+        }
+      }, 
+      "oauth_client": [
+        {
+          "client_id": "843889502734-9k3l13k4ct0vl3j4hobfhc29jao36qrp.apps.googleusercontent.com"
+        }
+      ], 
+      "api_key": [
+        {
+          "current_key": "AIzaSyDEHw9afV9usUCCmee85Lb86U_syEXxl2g"
+        }
+      ], 
+      "client_info": {
+        "mobilesdk_app_id": "1:843889502734:ios:aa337a06342162fa", 
+        "android_client_info": {
+          "package_name": "com.turner.pocketmorties"
+        }
+      }
+    }
+  ], 
+  "configuration_version": "1", 
+  "project_info": {
+    "storage_bucket": "api-project-843889502734.appspot.com", 
+    "project_id": "api-project-843889502734", 
+    "firebase_url": "https://api-project-843889502734.firebaseio.com", 
+    "project_number": "843889502734"
+  }
+}

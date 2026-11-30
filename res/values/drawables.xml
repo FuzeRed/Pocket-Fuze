@@ -1,0 +1,7 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <item type="drawable" name="com_appboy_push_large_notification_icon">@drawable/android_notification_icon</item>
+    <item type="drawable" name="com_appboy_push_small_notification_icon">@drawable/android_notification_icon</item>
+    <item type="drawable" name="notification_template_icon_bg">#3333b5e5</item>
+    <item type="drawable" name="notification_template_icon_low_bg">#0cffffff</item>
+</resources>

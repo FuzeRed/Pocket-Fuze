@@ -1,0 +1,592 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+
+	<title>Android WebView</title>
+
+	<meta name='viewport' content='width=device-width initial-scale=1.0, maximum-scale=1.0, user-scalable=no'>
+	<meta charset="utf-8" />
+	<script type="text/javascript" src="PreferenceCenterData.json"></script>
+	<script type="text/javascript" src="ot-utility.js"></script>
+	<script type='text/javascript' src='knockout-3.5.1.js'></script>
+	<link rel="stylesheet" type="text/css" href="onetrust.css" />
+
+
+	<script type="text/javascript">
+
+		var viewModel;
+
+        function onLoad() {
+			try {
+				if (window.navigator.userAgent.toLowerCase().indexOf("iphone") != -1) {
+					if (window && window.webkit && window.webkit.messageHandlers && window.webkit.messageHandlers.unityControl) {
+						window.Unity =
+								{
+									call: function (msg) {
+										window.webkit.messageHandlers.unityControl.postMessage(msg);
+									}
+								}
+					}
+				}
+				if (window.Unity === undefined)
+				{
+					window.Unity =
+							{
+								call: function (msg) {
+									window.location = 'uniwebview://' + msg;
+								}
+							}
+				}
+
+				doDataBinding();
+			}
+            catch (err) {
+                document.getElementById("errorMsg").innerHTML = err.message;
+            }
+            finally {
+                Unity.call('HTTPS://OTSDK/preferencecenter|didLoadData');
+            }
+        }
+
+
+        function doDataBinding() {
+            viewModel = new PreferenceCenterModel();
+            ko.applyBindings(viewModel);
+            Array.from(document.querySelectorAll('a[target="_blank"]')).forEach(link => link.removeAttribute('target'));
+
+			// NOTE: @Jon
+			// Lame workaround because UniWebView and OneTrust
+			var phl = document.getElementById("BannerPolicyHyperlink");
+			phl.href = viewModel.data.policyLinkURL;
+		};
+
+		function PreferenceCenterModel() {
+
+			try {
+
+
+
+				this.isIAB = ko.observable(false); // <-- if I have at least 1 IAB purpose, then we're an IAB template
+				
+				this.data = jsonDataFromFile;
+
+				this.showDividerBar = this.data.showDividerBar;
+                this.showManageServicesLabel = false;
+
+				this.data.titleText = ko.observable(this.data.titleText);
+				this.data.descriptionText = ko.observable(this.data.descriptionText);
+				this.data.policyLinkText = ko.observable(this.data.policyLinkText);
+				this.data.sdkListShow = ko.observable(this.data.sdkListShow);
+
+				for (var key in this.data) {
+					if (key.toLowerCase().includes("color")) {
+						this.data[key] = ko.observable(this.data[key]);
+					}
+				}
+
+				this.dsIdDetails_show = ko.observable(false);
+                this.dsIdDetails_showDividerBar = ko.observable(false);
+				this.dsIdDetails_titleText = ko.observable("");
+                this.dsIdDetails_showDescription = ko.observable(false);
+                this.dsIdDetails_showTimestamp = ko.observable(false);
+                this.dsIdDetails_notYetConsentedText = ko.observable("");
+                this.dsIdDetails_timestampTitleText = ko.observable("");
+                this.dsIdDetails_descriptionText = ko.observable("");
+                this.dsIdDetails_timestampValue = ko.observable("");
+                this.dsIdDetails_dsidValue = ko.observable("");
+				this.dsIdDetails_showNonConsent = ko.observable(false);
+
+
+				// Prepare the "Parent Groups" Array
+				this.parentGroups = ko.observableArray([]);
+
+				for (const jsonDataKey in this.data.groups) {
+					var groupItem = this.data.groups[jsonDataKey];
+					if (groupItem.isParent == true) {
+
+						var showThisItem = false;
+
+                        if (groupItem.Type == "BRANCH" && groupItem.childernCount > 0) {
+                            showThisItem = true;
+
+						}
+                        else if ((groupItem.Type != "COOKIE" && groupItem.Type != "BRANCH") || (groupItem.Type == "COOKIE" && groupItem.FirstPartyCookies.length > 0) ) {
+                            showThisItem = true;
+
+                        }
+                        else if (groupItem.Type == "COOKIE" && groupItem.childernCount > 0) {
+                            showThisItem = true;
+                        }
+
+                        if (showThisItem) {
+                            groupItem.uiControlState = ko.observable(parseInt(groupItem["uiControlState"].toString()));
+                            groupItem.uiControlState_LI = ko.observable(parseInt(groupItem["uiControlState_LI"].toString()));
+                            this.parentGroups.push(groupItem);
+                            if (groupItem["IsIabPurpose"] == true) { this.isIAB(true); }
+                        }
+         
+       
+					}
+				}
+
+                if (this.isIAB == true) {
+                    this.showManageServicesLabel = true;
+                }
+                else {
+                    if (this.data.sdkListShow == true) {
+                        this.showManageServicesLabel = true;
+                    }
+                }
+
+				// Should I show the back button?
+				const queryString = window.location.search;
+				const urlParams = new URLSearchParams(queryString);
+				const fromLocation = urlParams.get('from');
+				this.data.showBackButton = (fromLocation != null);
+
+
+				// should I show the top nav bar 
+				this.data.showNavBar = (this.data.closeButtonShow == true || this.data.showBackButton == true);
+
+				// close button
+				this.closeButtonShowAsIcon = this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == false && this.data.closeButtonShowText == false;
+				this.closeButtonShowAsTextButton = this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == false && this.data.closeButtonShowText == true;
+				this.closeButtonShowAsLink = this.data.closeButtonShow == true && this.data.closeButtonShowAsLink == true && this.data.closeButtonShowText == true;
+				document.documentElement.style.setProperty('--closeButtonIconColor', this.data.closeButtonTextColorCalculated());
+
+				this.shouldShowHeader = this.closeButtonShowAsIcon == true || this.closeButtonShowAsTextButton == true || this.closeButtonShowAsLink == true;
+     
+				// modify the toggle button colors;
+				document.documentElement.style.setProperty('--toggleBorderColor', this.data.titleTextColorCalculated());
+				document.documentElement.style.setProperty('--toggleActiveColor', this.data.toggleActiveColorCalculated());
+				document.documentElement.style.setProperty('--toggleInactiveColor', this.data.toggleInactiveColorCalculated());
+				document.documentElement.style.setProperty('--toggleActiveColorThumb', pSBC(-0.42, this.data.toggleActiveColorCalculated()));
+				document.documentElement.style.setProperty('--toggleInactiveColorThumb', pSBC(-0.50, this.data.toggleInactiveColorCalculated()));
+
+                // custom aria labels
+                this.policyLinkAriaLabel = this.data.policyLinkText + ", " + this.data.pcPrivacyLinkActionAriaLabel;
+
+				// color for table borders and <hr>'s ;
+				var shadeDelta = 0.20;
+				if (this.data.backgroundColorCalculated().match(/^(?:white|#fff(?:fff)?|rgba?\(\s*255\s*,\s*255\s*,\s*255\s*(?:,\s*1\s*)?\))$/i)) {
+					shadeDelta = shadeDelta * -1;
+				}
+				document.documentElement.style.setProperty('--tableBorderColor', pSBC(shadeDelta, this.data.backgroundColorCalculated()));
+
+				// we need to make sure this start with http if it does not already
+				if (this.data.policyLinkURL != null && !this.data.policyLinkURL.toLowerCase().startsWith("http")) {
+					this.data.policyLinkURL = "https://" + this.data.policyLinkURL;
+				}
+
+			} catch (err) {
+				document.getElementById("errorMsg").innerHTML = err.message;
+			}
+
+
+			self.purposeOnClick = function (item) {
+				var url = "purpose-details.html?OptanonGroupId=" + item.OptanonGroupId;
+				rememberPositionThenNavigate(url);
+			}
+
+			self.generalVendorsOnClick = function () {
+				window.location = "vendors.html?from=preferenceCenter";
+			}
+
+			self.sdkListOnClick = function () {
+				window.location = "sdk-list.html?from=preferenceCenter";
+			}
+
+			self.goBack = function () {
+                Unity.call("HTTPS://OTSDK/preferenceCenter|back");
+			}
+
+            self.onClose = function () {
+                if (this.showBackButton) {
+                    Unity.call("HTTPS://OTSDK/preferenceCenter|back");
+                } else {
+                    Unity.call("HTTPS://OTSDK/preferenceCenter|close");
+                }
+            }
+
+
+			self.onCheck = function (item) {
+
+				var OptanonGroupId = item.OptanonGroupId;
+				var uiControlState = item.uiControlState().toString()
+				var autoUpdateParentChildRelationship = "true"
+                //var url = "HTTPS://OTSDK/preferenceCenter|updateConsentValueForCategory|" + OptanonGroupId + "|" + uiControlState + "|" + autoUpdateParentChildRelationship;
+				//rememberPositionThenNavigate(url);
+                Unity.call("HTTPS://OTSDK/preferenceCenter|updateConsentValueForCategory|" + OptanonGroupId + "|" + uiControlState + "|" + autoUpdateParentChildRelationship);
+
+				return true;
+			}
+
+
+			self.policyLinkOnClick = function () {
+				//window.location = this.data.policyLinkURL;
+				console.log(document.getElementById("BannerPolicyHyperlink").href)
+			}
+
+		}
+
+
+		async function rememberPositionThenNavigate(url) {
+            const container = document.querySelector('.content');
+            Unity.call("HTTPS://OTSDK/preferenceCenter|rememberposition|" + container.scrollTop);
+            await new Promise(resolve => setTimeout(resolve, 100));
+            window.location = url;
+		}
+
+
+		function groupsChanged(data) {
+
+			try {
+
+				// document.getElementById("errorMsg").innerHTML = "groupsChanged; ";
+
+				for (const jsonDataKey in data) {
+
+					var remoteItem = data[jsonDataKey];
+
+					var arrayLength = viewModel.parentGroups().length;
+					for (let i = 0; i < arrayLength; i++) {
+
+						var localItem = viewModel.parentGroups()[i];
+
+						if (localItem.CustomGroupId == remoteItem.CustomGroupId) {
+
+							localItem.uiControlState(parseInt(remoteItem.uiControlState.toString()));
+							localItem.uiControlState_LI(parseInt(remoteItem.uiControlState_LI.toString()));
+
+							// for some reason, on Android API 31, the observable doesnt work, so we'll update the checkbox checked property the old fashioned way.
+							document.getElementById('toggle_' + localItem.CustomGroupId).checked = Boolean(remoteItem.uiControlState)
+
+							break;
+						}
+
+					}
+
+				}
+
+
+			} catch (err) {
+				document.getElementById("errorMsg").innerHTML = err.message;
+
+			}
+
+		}
+
+		function updateScrollPosition(pos) {
+			if (pos > 0) {
+				const container = document.querySelector('.content');
+				container.scrollTop = pos;
+			}
+		}
+
+		function pcColorsChanged(data) {
+
+			for (var key in data) {
+				viewModel.data[key](data[key]);
+			}
+
+            document.documentElement.style.setProperty('--toggleBorderColor', viewModel.data.titleTextColorCalculated());
+            document.documentElement.style.setProperty('--closeButtonIconColor', viewModel.data.closeButtonTextColorCalculated());
+			document.documentElement.style.setProperty('--toggleActiveColor', viewModel.data.toggleActiveColorCalculated());
+			document.documentElement.style.setProperty('--toggleInactiveColor', viewModel.data.toggleInactiveColorCalculated());
+			document.documentElement.style.setProperty('--toggleActiveColorThumb', pSBC(-0.42, viewModel.data.toggleActiveColorCalculated()));
+			document.documentElement.style.setProperty('--toggleInactiveColorThumb', pSBC(-0.50, viewModel.data.toggleInactiveColorCalculated()));
+
+			var shadeDelta = 0.20;
+			if (viewModel.data.backgroundColorCalculated().match(/^(?:white|#fff(?:fff)?|rgba?\(\s*255\s*,\s*255\s*,\s*255\s*(?:,\s*1\s*)?\))$/i)) {
+				shadeDelta = shadeDelta * -1;
+			}
+			document.documentElement.style.setProperty('--tableBorderColor', pSBC(shadeDelta, viewModel.data.backgroundColorCalculated()));
+		}
+
+	    function vendorColorsChanged(data) { }
+		function bannerColorsChanged(data) { }
+        function sdkListConsentsChanged(data) { }
+
+		function refreshBrowser() {
+			try {
+				location.reload();
+			}
+            catch (err) {
+                document.getElementById("errorMsg").innerHTML = err.message;
+            }
+		}
+
+		function refreshDsidInfo(data) {
+            try {
+
+                viewModel.dsIdDetails_show(data.show);
+                viewModel.dsIdDetails_showDividerBar(data.showDividerBar);
+                viewModel.dsIdDetails_titleText(data.titleText);
+                viewModel.dsIdDetails_showDescription(data.showDescription);
+                viewModel.dsIdDetails_showTimestamp(data.showTimestamp);
+                viewModel.dsIdDetails_notYetConsentedText(data.notYetConsentedText);
+                viewModel.dsIdDetails_timestampTitleText(data.timestampTitleText);
+                viewModel.dsIdDetails_descriptionText(data.descriptionText);
+                viewModel.dsIdDetails_timestampValue(data.timestampValue);
+                viewModel.dsIdDetails_dsidValue(data.dsidValue);
+                viewModel.dsIdDetails_showNonConsent(data.showNonConsent);
+
+			} catch (err) {
+                document.getElementById("errorMsg").innerHTML = err.message;
+            }
+		}
+
+		function refreshFields(data) {
+
+			viewModel.data.titleText(data.titleText);
+			viewModel.data.descriptionText(data.descriptionText);
+			viewModel.data.policyLinkText(data.policyLinkText);
+
+			viewModel.parentGroups([]);
+			viewModel.isIAB(false);
+			viewModel.data.sdkListShow(data.sdkListShow);
+
+			try {
+				for (const jsonDataKey in data.groups) {
+					var groupItem = data.groups[jsonDataKey];
+					if (groupItem.isParent == true) {
+
+						var showThisItem = false;
+
+						if (groupItem.Type == "BRANCH" && groupItem.childernCount > 0) {
+							showThisItem = true;
+
+						}
+						else if ((groupItem.Type != "COOKIE" && groupItem.Type != "BRANCH") || (groupItem.Type == "COOKIE" && groupItem.FirstPartyCookies.length > 0)) {
+							showThisItem = true;
+
+						}
+						else if (groupItem.Type == "COOKIE" && groupItem.childernCount > 0) {
+							showThisItem = true;
+						}
+
+						if (showThisItem) {
+							groupItem.uiControlState = ko.observable(parseInt(groupItem["uiControlState"].toString()));
+							groupItem.uiControlState_LI = ko.observable(parseInt(groupItem["uiControlState_LI"].toString()));
+							viewModel.parentGroups.push(groupItem);
+							if (groupItem["IsIabPurpose"] == true) { viewModel.isIAB(true); }
+						}
+					}
+				}
+			}
+			catch (ex) {
+					document.getElementById("errorMsg").innerHTML = ex.message;
+			}
+		}
+	</script>
+
+</head>
+
+<body onload="onLoad()" data-bind="style:{'background-color':data.backgroundColorCalculated}">
+
+	<div id="errorMsg"></div>
+
+		
+
+
+	<div class="wrapper">
+		
+		<div class="header" data-bind="visible:shouldShowHeader">
+
+			<!--<div class="topNarBar" data-bind="visible:data.showNavBar">-->
+
+			<div class="pageTitle"></div>
+			<div id="PCChevronBack" name="PCChevronBack" class="chevron-back" data-bind="click:goBack, visible:false, style:{color:data.titleTextColorCalculated}"></div>
+
+			<!--Close Button Show As ICON-->
+			<div id="PCCloseButtonIcon" name="PCCloseButtonIcon" role="button" class="closeButton" data-bind="visible:closeButtonShowAsIcon, click:onClose, style:{'background-color':data.backgroundColorCalculated, 'border-radius':data.closeButtonBorderRadius}, attr:{'aria-label': data.closeText}">
+				<div class="closeIcon"></div>
+			</div>
+
+			<!--Close Button Show As TEXT BUTTON-->
+			<div id="PCCloseButtonText" name="PCCloseButtonText" style="position: fixed; top: 0; right: 0; margin-right: 10px; margin-top: 15px; " data-bind="visible:closeButtonShowAsTextButton">
+				<div data-bind="click:onClose, text:data.closeButtonText, style:{'background-color':data.closeButtonColorCalculated, color:data.closeButtonTextColorCalculated, fontSize:data.closeButtonFontSize, 'border-radius':data.closeButtonBorderRadius}, attr:{'aria-label': data.closeText}" style="vertical-align: middle; white-space: nowrap; padding: 10px; font-weight: bold">𝗫</div>
+			</div>
+
+			<!--Close Button Show As LINK-->
+			<div id="PCCloseButtonLink" name="PCCloseButtonLink" role="button" style="position: fixed; top: 0; right: 0; margin-right: 10px; margin-top: 18px; " data-bind="visible:closeButtonShowAsLink">
+				<div role="button" data-bind="click:onClose, text:data.closeButtonText, style:{color:data.closeButtonTextColorCalculated, fontSize:data.closeButtonFontSize}, attr:{'aria-label': data.closeText}" style="vertical-align: middle; white-space: nowrap; padding: 10px; background-color: transparent; text-decoration: underline; font-weight: bold">𝗫</div>
+			</div>
+
+
+			<!--</div>-->
+
+		</div>
+
+
+		<div class="content">
+
+			<!--Logo Image-->
+			<div id="PCLogoImage" name="PCLogoImage" class="logo" data-bind="visible:data.logoShow, style:{'margin-top':data.showNavBar ? '2em' : '0.5em'}">
+				<!--<img style="width:33%" data-bind="attr:{src: data.logoLocalPathForPC, alt: data.pcLogoScreenReader}" />-->
+				<img style="width:33%" src="preferenceCenterBrandingLogo.png" data-bind="attr:{alt: data.pcLogoScreenReader}" />
+			</div>
+			<br />
+
+			<!--Title Text-->
+			<div id="PCTitleText" name="PCTitleText" role="heading" aria-level="1" style="font-weight: bold; margin-bottom: 1em;" data-bind="visible:data.titleShow, html:data.titleText, style:{color:data.titleTextColorCalculated, fontSize:data.titleFontSize, 'text-align':data.titleTextAlign}">titleText</div>
+
+			<!--Description Text-->
+			<div id="PCDescriptionText" name="PCDescriptionText" style="white-space: pre-line; margin-bottom: 1em;" data-bind="visible:data.descriptionShow, html:data.descriptionText, style:{color:data.descriptionTextColorCalculated, fontSize:data.descriptionFontSize, 'text-align':data.descriptionTextAlign}">descriptionText</div>
+
+			<!--Privacy Link-->
+			<a id="BannerPolicyHyperlink"><div id="PCPrivacyLink" name="PCPrivacyLink" data-bind="visible:data.policyLinkShow, text:data.policyLinkText, style:{color:data.policyLinkTextColorCalculated, fontSize:data.policyLinkFontSize, 'text-align':data.policyLinkTextAlign}, attr:{'aria-label':policyLinkAriaLabel}" style="margin-bottom:1.5em; text-decoration:underline;">policyLinkText</div></a>
+
+			<!-- Bar Separator-->
+			<div style="width: 100%; height: 10px;" data-bind="visible:showDividerBar, style:{'background-color':data.lineBreakColor}"></div>
+
+			<!--Manage Consent Preferences Text-->
+			<div id="PCManageConsentPreferencesText" name="PCManageConsentPreferencesText" role="heading" aria-level="1" style="font-weight: bold; margin-bottom: 0.5em;" data-bind="visible:showManageServicesLabel, text:data.sdkListManageServicesLabel, style:{color:data.purposeListTitleTextColorCalculated, fontSize:data.purposeListTitleFontSize, 'text-align':data.purposeListTitleAlign}">manageServicesText</div>
+
+			<!--Vendor List-->
+			<table id="PCVendorslListTable" name="PCVendorslListTable" class="pcGeneralVendorsTable" width="100%" data-bind="visible:isIAB">
+				<tbody>
+					<tr>
+						<td data-bind="style:{'text-align':data.descriptionTextAlign, 'border-color':data.lineBreakColor}">
+							<label name="PCVendorslListTableItemLabel" style="white-space: nowrap; font-weight:bold" data-bind="text: data.generalVendorListTitle, click:generalVendorsOnClick, style:{color:data.generalVendorListTextColorCalculated, fontSize:data.generalVendorListTitleFontSize}"></label>
+						</td>
+
+						<td style="text-align:right; width:10px" data-bind="style:{'border-color':data.lineBreakColor}">
+							<label name="PCVendorslListTableItemChevron" class="chevron-right" data-bind="click:generalVendorsOnClick, style:{color:data.generalVendorListTextColorCalculated}" />
+						</td>
+					</tr>
+				</tbody>
+			</table>
+
+			<!--SDK List Link-->
+			<table id="PCSDKListTable" name="PCSDKListTable" class="pcGeneralVendorsTable" width="100%" data-bind="visible:data.sdkListShow">
+				<tbody>
+					<tr>
+						<td data-bind="style:{'text-align':data.descriptionTextAlign, 'border-color':data.lineBreakColor}">
+							<label name="PCSDKListTableItemName" style="white-space: nowrap; font-weight:bold" data-bind="text: data.sdkListLabel, click:sdkListOnClick, style:{color:data.generalVendorListTextColorCalculated, fontSize:data.generalVendorListTitleFontSize}"></label>
+						</td>
+						<td style="text-align:right; width:10px" data-bind="style:{'border-color':data.lineBreakColor}">
+							<label name="PCSDKListTableItemChevron" class="chevron-right" data-bind="click:sdkListOnClick, style:{color:data.generalVendorListTextColorCalculated}" />
+						</td>
+					</tr>
+				</tbody>
+			</table>
+
+
+			<!-- Bar Separator-->
+			<div style="width: 100%; height: 10px;" data-bind="visible:showDividerBar, style:{'background-color':data.lineBreakColor}"></div>
+
+			<div style="width: 100%; word-wrap: break-word; white-space: normal; margin-top: 1em; margin-bottom: 2em; display: flex; justify-content: center">
+
+				<!--Allow All Button-->
+				<input style="word-wrap: inherit; white-space: inherit" id="PreferenceCenterCAllowAllButton" name="PreferenceCenterAllowAllButton" type='button' value='accept all command' onclick="Unity.call('HTTPS://OTSDK/preferenceCenter|allowAll');"
+					   class="pcButton" data-bind="visible:data.acceptAllButtonShow, attr:{value:data.acceptAllButtonText}, style:{color:data.acceptAllButtonTextColorCalculated, backgroundColor:data.acceptAllButtonColorCalculated, 'border-radius':data.acceptAllButtonBorderRadius}" />
+
+				<!--Reject All Button-->
+				<input style="word-wrap: inherit; white-space: inherit" id="PreferenceCenterRejectAllButton" name="PreferenceCenterRejectAllButton" type='button' value='reject all command' onclick="Unity.call('HTTPS://OTSDK/preferenceCenter|rejectAll');"
+					   class="pcButton" data-bind="visible:data.rejectAllButtonShow, attr:{value:data.rejectAllButtonText}, style:{color:data.rejectAllButtonTextColorCalculated, backgroundColor:data.rejectAllButtonColorCalculated, 'border-radius':data.rejectAllButtonBorderRadius}" />
+
+			</div>
+
+
+			<!--Purpose List Title Text-->
+			<div role="heading" aria-level="1" style="font-weight: bold; margin-bottom: 0.5em;" data-bind="visible:data.purposeListTitleShow, text:data.purposeListTitleText, style:{color:data.purposeListTitleTextColorCalculated, fontSize:data.purposeListTitleFontSize, 'text-align':data.purposeListTitleAlign}">purposeListTitleText</div>
+
+
+			<!--Purpose List-->
+			<table id="PreferenceCenterPurposeListTable" name="PreferenceCenterPurposeListTable" width="100%">
+				<tbody data-bind="foreach: parentGroups">
+					<tr>
+						<!--Consent Category Name-->
+						<td data-bind="style:{'border-color':$parent.data.lineBreakColor}">
+							<label name="PCPurposeListTableConsentCategoryName" style="font-weight:bold" data-bind="html: GroupNameMobile, click:purposeOnClick, style:{color:$parent.data.purposeListItemTitleTextColorCalculated, fontSize:$parent.data.purposeListItemTitleFontSize}"></label>
+						</td>
+
+
+						<td style="text-align:right" data-bind="style:{'border-color':$parent.data.lineBreakColor}">
+
+							<!--Always active label-->
+							<div data-bind="css: { hide: isReadOnly == false }">
+								<label name="PCPurposeListTablePurposeAlwaysActiveLabel" style="white-space: normal; font-weight:bold" data-bind="visible:$parent.data.purposeListItemAlwaysActiveLabelTextShow, html:$parent.data.purposeListItemAlwaysActiveLabelText, click:purposeOnClick, style:{color:$parent.data.purposeListItemAlwaysActiveLabelColorCalculated, fontSize:$parent.data.purposeListItemAlwaysActiveLabelFontSize}">Always Active</label>
+							</div>
+
+							<!--Consent Toggle-->
+							<div data-bind="css: { hide: isReadOnly == true }">
+								<label name="PCConsentTooglePurposeListTable" tabindex="0" class="switch">
+									<input tabindex="-1" type="checkbox" data-bind="checked: uiControlState, click:onCheck, attr: { id: 'toggle_' + CustomGroupId }">
+									<span tabindex="-1" class="slider round"></span>
+								</label>
+							</div>
+						</td>
+
+						<!--chevron-right-->
+						<td name="PCPurposeListChevronRight" data-bind="style:{'border-color':$parent.data.lineBreakColor}" style="text-align:right; width:10px"><label class="chevron-right" data-bind="click:purposeOnClick, style:{color:$parent.data.purposeListItemTitleTextColorCalculated}" /></td>
+
+					</tr>
+				</tbody>
+			</table>
+
+			<!--DSID Details -->
+			<div data-bind="visible:dsIdDetails_show">
+
+				<div style="width: 100%; height: 10px;" data-bind="visible:dsIdDetails_showDividerBar, style:{'background-color':data.lineBreakColor}"></div>
+				<br />
+
+				<label style="font-weight:bold" data-bind="html:dsIdDetails_titleText, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+				<br />
+
+				<label style="font-weight:normal" data-bind="html:dsIdDetails_dsidValue, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+				<br />
+
+				<div data-bind="visible:dsIdDetails_showTimestamp">
+
+					<br data-bind="visible:dsIdDetails_showNonConsent" />
+					<label style="font-weight:bold" data-bind="visible:dsIdDetails_showNonConsent, html:dsIdDetails_notYetConsentedText, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+					<br data-bind="visible:dsIdDetails_showNonConsent" />
+					<br data-bind="visible:dsIdDetails_showNonConsent" />
+
+					<br data-bind="visible:!dsIdDetails_showNonConsent()" />
+					<label style="font-weight:bold" data-bind="visible:!dsIdDetails_showNonConsent(), html:dsIdDetails_timestampTitleText, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+					<br data-bind="visible:!dsIdDetails_showNonConsent()" />
+
+					<label style="font-weight:normal" data-bind="visible:!dsIdDetails_showNonConsent(), html:dsIdDetails_timestampValue, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+					<br data-bind="visible:!dsIdDetails_showNonConsent()" />
+					<br data-bind="visible:!dsIdDetails_showNonConsent()" />
+
+
+				</div>
+
+				<br data-bind="visible:!dsIdDetails_showTimestamp()" />
+				<label style="font-weight:lighter" data-bind="visible:dsIdDetails_showDescription, html:dsIdDetails_descriptionText, style:{color:data.purposeListItemTitleTextColorCalculated, fontSize:data.purposeListItemTitleFontSize}"></label>
+				<br data-bind="visible:dsIdDetails_showDescription" />
+
+			</div>
+
+			<br />
+
+		</div>
+
+		<div class="footer">
+
+			<!--FOOTER BUTTONS-->
+			<div style="display: flex; justify-content: center">
+
+				<!--Confirm Choices Button-->
+				<input id="PreferenceCenterConfirmChoicesButton" name="PreferenceCenterConfirmChoicesButton" type='button' value='confirm choices command'
+					   onclick="Unity.call('HTTPS://OTSDK/preferenceCenter|confirmChoices');"
+					   style="padding-top:14px; padding-bottom:14px;"
+					   class="cmdButton"
+					   data-bind="attr:{value:data.savePreferencesButtonText}, style:{color:data.savePreferencesButtonTextColorCalculated, backgroundColor:data.savePreferencesButtonColorCalculated, 'border-radius':data.savePreferencesButtonBorderRadius, fontSize:data.savePreferencesButtonFontSize}" />
+
+			</div>
+
+
+			<!--extra space @ the botton-->
+			<div style="margin-bottom:1em;"></div>
+
+		</div>
+
+	</div>
+
+</body>
+</html>
